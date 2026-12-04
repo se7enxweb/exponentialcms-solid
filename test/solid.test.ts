@@ -210,3 +210,42 @@ test('imageProps gives safe <img> props or null', () => {
   assert.equal(imageProps(null, 'large'), null);
   assert.equal(imageProps(image, 'small')?.loading, 'lazy');
 });
+
+test('too many tags for one header: no tag header, no-store or the chosen Cache-Control', () => {
+  const tags = Array.from({ length: 3000 }, (_, i) => `c${i + 1}`);
+  const response = { headers: new Headers({ 'Cache-Tag': 'ez-all' }) };
+  assert.deepEqual(withCacheTagHeaders({ response }, tags, 'cloudflare'), {});
+  assert.equal(response.headers.get('Cache-Tag'), null);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual(withCacheTagHeaders({ response }, ['c1'], 'cloudflare'), {}, 'later calls add nothing');
+  assert.equal(response.headers.get('Cache-Tag'), null);
+  const short = { headers: new Headers() };
+  withCacheTagHeaders({ response: short }, tags, 'cloudflare', { overflowCacheControl: 'public, max-age=60' });
+  assert.equal(short.headers.get('Cache-Control'), 'public, max-age=60');
+  withCacheTagHeaders({ response: short }, ['c1'], 'cloudflare');
+  assert.equal(short.headers.get('Cache-Tag'), null, 'an overflowed response stays untagged');
+  assert.throws(() => withCacheTagHeaders({ response: { headers: new Headers() } }, ['c1'], 'cloudflare', { prefix: 'a b' }), /prefix/);
+  const set = { headers: new Headers({ 'Cache-Control': 'private' }) };
+  assert.deepEqual(withCacheTagHeaders({ response: set }, ['c1'], 'cloudflare'), {}, 'a private response is never tagged');
+});
+
+test('cacheTags is emptied after a failure and while the query is held back', async () => {
+  const { client, calls } = manualClient();
+  const [vars, setVars] = createSignal<{ id: number } | false>({ id: 1 });
+  const q = createRoot(() => createExponentialQuery(client, 'q', vars));
+  calls[0]?.resolve({ n: 1 }, ['ez-all', 'c1']);
+  await tick();
+  assert.deepEqual(q.cacheTags(), ['ez-all', 'c1']);
+  setVars({ id: 2 });
+  calls[1]?.reject(new Error('boom'));
+  await tick();
+  assert.deepEqual(q.cacheTags(), [], 'no tags after a failure');
+  setVars({ id: 3 });
+  calls[2]?.resolve({ n: 3 }, ['ez-all', 'c3']);
+  await tick();
+  assert.deepEqual(q.cacheTags(), ['ez-all', 'c3']);
+  setVars({ id: 4 });
+  setVars(false);
+  assert.equal(calls[3]?.signal?.aborted, true, 'holding back aborts the request on its way');
+  assert.deepEqual(q.cacheTags(), [], 'no tags while held back');
+});

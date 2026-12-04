@@ -63,7 +63,7 @@ export const GET = exponentialPreviewRoute({ client });
 | `exponentialPreviewRoute({ client })` | a `GET` route that checks a preview token, keeps it in an HttpOnly cookie and redirects on this site only |
 | `exponentialPreviewExitRoute()` | a `GET` route that ends the preview |
 | `previewTokenOf(event)` | the preview token of the request's cookie, or undefined |
-| `withCacheTagHeaders(event, tags, cdn?, options?)` | writes or joins the CDN tag header (`cloudflare`, `fastly`, `netlify`, `akamai`, `exponential`) on `getRequestEvent()`'s response; a preview request is made `private, no-store` instead |
+| `withCacheTagHeaders(event, tags, cdn?, options?)` | writes or joins the CDN tag header (`cloudflare`, `fastly`, `netlify`, `akamai`, `exponential`) on `getRequestEvent()`'s response; a preview request is made `private, no-store` instead, and tags too long for one header give no tag header and `no-store` (option `overflowCacheControl`) |
 | `richTextHtml(xmlOrDocument, options?)` | safe HTML of a rich text for `innerHTML` |
 | `imageProps(image, alias, options?)` | the props of an `<img>` of one image alias, or null |
 

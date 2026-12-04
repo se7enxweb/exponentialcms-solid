@@ -1,6 +1,6 @@
 /** createExponentialQuery(): a Solid resource of a query, with the cache tags of its answer as a signal. */
 
-import { createResource, createSignal, getOwner, onCleanup, type Accessor, type Resource, type ResourceOptions } from 'solid-js';
+import { createComputed, createResource, createSignal, getOwner, onCleanup, type Accessor, type Resource, type ResourceOptions } from 'solid-js';
 import type { RequestOptions, TypedDocument } from '@exponentialcms/client';
 import { exponentialFetcher, type QueryClient } from './fetcher.js';
 
@@ -17,7 +17,7 @@ export interface ExponentialQueryOptions<TData> {
 export interface ExponentialQuery<TData> {
   /** The resource: data(), data.loading, data.error, data.state. */
   data: Resource<TData | undefined>;
-  /** The purge tags of the latest answer. */
+  /** The purge tags of the latest answer ([] after a failure or while the query is held back). */
   cacheTags: Accessor<string[]>;
   /** Sends the query again with the current variables. */
   refetch(): void;
@@ -48,15 +48,33 @@ export function createExponentialQuery<TData = unknown, TVariables extends Recor
     const value = typeof variables === 'function' ? variables() : variables;
     return value === undefined ? NO_VARIABLES : value;
   };
+  // held back: the request on its way is aborted, and no tags of an earlier answer stay
+  createComputed(() => {
+    const value = source();
+    if (value === false || value === null) {
+      fetcher.abort();
+      setCacheTags([]);
+    }
+  });
+  let calls = 0;
   type Source = TVariables | typeof NO_VARIABLES;
   const [data, { refetch }] = createResource<TData, Source>(
     source,
     async (vars): Promise<TData> => {
-      const result = await fetcher.fetch(vars === NO_VARIABLES ? undefined : (vars as TVariables));
-      if (fetcher.isLatest(result)) {
-        setCacheTags(result.cacheTags);
+      const id = ++calls;
+      try {
+        const result = await fetcher.fetch(vars === NO_VARIABLES ? undefined : (vars as TVariables));
+        if (fetcher.isLatest(result)) {
+          setCacheTags(result.cacheTags);
+        }
+        return result.data;
+      } catch (error) {
+        // a failed latest request leaves no tags of an answer it does not show
+        if (id === calls) {
+          setCacheTags([]);
+        }
+        throw error;
       }
-      return result.data;
     },
     (options.resource ?? {}) as ResourceOptions<TData, Source>,
   );

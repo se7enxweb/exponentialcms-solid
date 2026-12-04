@@ -4,6 +4,7 @@
  */
 
 import {
+  CacheTagOverflowError,
   PREVIEW_COOKIE,
   cdnCacheTagHeaders,
   createPreviewExitHandler,
@@ -90,12 +91,37 @@ export interface CacheTagHeaderOptions {
   prefix?: string;
   /** The preview cookie (default exp_preview): a response to a request with it is private and gets no tags. */
   previewCookie?: string;
+  /**
+   * The Cache-Control of a response whose tags do not fit into one header of the CDN (default no-store; a short
+   * `public, max-age=60` lets the CDN keep it for a while without a purge).
+   */
+  overflowCacheControl?: string;
 }
+
+/** The tag header of each CDN (the names of cdnCacheTagHeaders()). */
+const TAG_HEADER: Record<CdnName, string> = {
+  cloudflare: 'Cache-Tag',
+  fastly: 'Surrogate-Key',
+  netlify: 'Netlify-Cache-Tag',
+  akamai: 'Edge-Cache-Tag',
+  exponential: 'X-Exponential-Cache-Tags',
+};
+
+const PLAIN = /^[A-Za-z0-9_.-]{1,200}$/;
+
+/** Responses whose tags overflowed once: they get no tag header for the rest of the request. */
+const overflowed = new WeakSet<object>();
 
 /**
  * Tags the response of a server function or a page with the purge tags of the answers it shows, in the header of
  * your CDN. Called several times in one request, it joins the tags. A request with the preview cookie gets
  * `Cache-Control: private, no-store` and no tag header, so a shared cache never keeps a draft.
+ *
+ * Tags that do not fit into one header of the CDN (CacheTagOverflowError of the client) drop the tag header and set
+ * `Cache-Control` to `overflowCacheControl` (default no-store): an untagged page in a CDN could never be purged.
+ *
+ * Order with `private`: a response whose Cache-Control is already private or no-store gets no tags, so set
+ * `Cache-Control: private` before calling this. Setting it afterwards leaves the tag header in place; delete it then.
  *
  *   const loadPage = query(async (alias: string) => {
  *     'use server';
@@ -111,8 +137,11 @@ export function withCacheTagHeaders(
   options: CacheTagHeaderOptions = {},
 ): Record<string, string> {
   const headers = event.response.headers;
-  const probe = cdnCacheTagHeaders(['ez-all'], cdn);
-  const name = Object.keys(probe)[0] ?? 'X-Exponential-Cache-Tags';
+  const name = TAG_HEADER[cdn];
+  const prefix = options.prefix ?? '';
+  if (prefix !== '' && !PLAIN.test(prefix)) {
+    throw new TypeError('a tag prefix holds letters, digits, _ . and - only');
+  }
   const cookie = event.request ? readCookie(event.request.headers.get('Cookie'), options.previewCookie ?? PREVIEW_COOKIE) : undefined;
   if (cookie !== undefined) {
     headers.set('Cache-Control', 'private, no-store');
@@ -120,13 +149,24 @@ export function withCacheTagHeaders(
     return {};
   }
   const control = headers.get('Cache-Control') ?? '';
-  if (/\b(private|no-store)\b/i.test(control)) {
-    // a response kept out of shared caches has nothing to purge there
+  if (overflowed.has(headers) || /\b(private|no-store)\b/i.test(control)) {
+    // a response kept out of shared caches (or untagged after an overflow) has nothing to purge there
     return {};
   }
   const before = (headers.get(name) ?? '').split(/[\s,]+/).filter(Boolean);
-  const added = Object.values(cdnCacheTagHeaders(tags, cdn, options.prefix ?? ''))[0]?.split(/[\s,]+/) ?? [];
-  const joined = cdnCacheTagHeaders([...before, ...added], cdn);
+  const added = [...tags].map((tag) => prefix + tag);
+  let joined: Record<string, string>;
+  try {
+    joined = cdnCacheTagHeaders([...before, ...added], cdn);
+  } catch (error) {
+    if (!(error instanceof CacheTagOverflowError)) {
+      throw error;
+    }
+    overflowed.add(headers);
+    headers.delete(name);
+    headers.set('Cache-Control', options.overflowCacheControl ?? 'no-store');
+    return {};
+  }
   for (const [key, value] of Object.entries(joined)) {
     headers.set(key, value);
   }

@@ -23,7 +23,7 @@ const page = createExponentialQuery<{ node: { name: string } | null }>(
 page.data();          // the data, or undefined while loading
 page.data.loading;    // true while a request is on its way
 page.data.error;      // the error of the latest request
-page.cacheTags();     // the purge tags of the latest answer
+page.cacheTags();     // the purge tags of the latest answer ([] after a failure or while held back)
 page.refetch();       // send it again
 ```
 
@@ -56,6 +56,14 @@ export const loadPage = query(async (alias: string) => {
 Several calls in one request join their tags in one header. `prefix` (`{ prefix: 'site_' }`) separates several sites in
 one CDN zone. A request that carries the preview cookie gets `Cache-Control: private, no-store` and no tag header, and
 a response that is already private is never tagged.
+
+- **Too many tags.** A page that shows a lot of content can carry more tags than one header of the CDN holds (the
+  client throws `CacheTagOverflowError`). `withCacheTagHeaders()` then drops the tag header and sets
+  `Cache-Control: no-store`, because a page in the CDN without its tags could never be purged. Pass
+  `overflowCacheControl: 'public, max-age=60'` to let the CDN keep such a page for a short time instead. The response
+  stays untagged for the rest of the request.
+- **Order with `private`.** A response whose `Cache-Control` already says `private` or `no-store` gets no tags. Set
+  `Cache-Control: private` before the call; if you set it afterwards, delete the tag header yourself.
 
 ## Revalidation with webhooks
 
