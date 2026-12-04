@@ -1,5 +1,7 @@
 # @exponentialcms/solid
 
+[![CI](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml)
+
 SolidJS and SolidStart integration for the [Exponential CMS](https://github.com/se7enxweb/exponential): a query
 resource that aborts stale requests and exposes the cache tags of its answer, the webhook and preview routes of
 SolidStart, cache-tag headers for server functions, and safe rich text and image helpers. TypeScript, ESM and
