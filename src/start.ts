@@ -4,6 +4,8 @@
  */
 
 import {
+  CDN_CACHE_CONTROL_HEADERS,
+  CDN_TAG_HEADERS,
   CacheTagOverflowError,
   PREVIEW_COOKIE,
   cdnCacheTagHeaders,
@@ -69,7 +71,8 @@ export interface HeadersLike {
  */
 export interface RequestEventLike {
   request?: { headers: Headers };
-  response: { headers: HeadersLike };
+  /** The response stub of the event: its headers, and its status when the page or function set one. */
+  response: { headers: HeadersLike; status?: number | undefined };
 }
 
 /**
@@ -196,12 +199,34 @@ const PLAIN = /^[A-Za-z0-9_.-]{1,200}$/;
 /** Responses whose tags overflowed once: they get no tag header for the rest of the request. */
 const overflowed = new WeakSet<object>();
 
+/** Drops every CDN cache header and every tag header: nothing may keep or purge-tag a private answer. */
+function dropSharedCacheHeaders(headers: HeadersLike): void {
+  for (const header of [...CDN_CACHE_CONTROL_HEADERS, ...CDN_TAG_HEADERS]) {
+    headers.delete(header);
+  }
+}
+
+/** Makes a response private: `private, no-store`, no CDN cache or tag header, and `Vary: Cookie`. */
+function makeResponsePrivate(headers: HeadersLike): void {
+  headers.set('Cache-Control', 'private, no-store');
+  dropSharedCacheHeaders(headers);
+  const vary = headers.get('Vary');
+  if (vary === '*') return;
+  const names = (vary ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+  if (!names.some((n) => n.toLowerCase() === 'cookie')) names.push('Cookie');
+  headers.set('Vary', names.join(', '));
+}
+
 /**
  * Tags the response of a server function or a page with the purge tags of the answers it shows, in the header of
- * your CDN; called several times in one request, it joins the tags and returns the header written. A request with
- * the preview cookie gets `Cache-Control: private, no-store` and no tag header. A response that is already
- * `private` or `no-store` is left untagged. Tags that do not fit one header drop the tag header and set
- * `overflowCacheControl` (default `no-store`) for the rest of the request.
+ * your CDN; called several times in one request, it joins the tags and returns the header written. It never makes a
+ * response more public than it is:
+ * - a request with the preview cookie, or a response that sets a cookie, is made private: `Cache-Control: private,
+ *   no-store`, no CDN cache header (`CDN-Cache-Control`, `Surrogate-Control` ...), no tag header, `Vary: Cookie`;
+ * - a response that is already `private` or `no-store` loses every tag and CDN cache header;
+ * - a response whose status is not 2xx (`event.response.status`) is left as it is, untagged;
+ * - tags that do not fit one header drop the tag header and every CDN cache header and set
+ *   `overflowCacheControl` (default `no-store`) for the rest of the request.
  *
  * @param event - The event of `getRequestEvent()` (or any {@link RequestEventLike}).
  * @param tags - The cache tags of one answer (`ClientResult.cacheTags`).
@@ -236,14 +261,23 @@ export function withCacheTagHeaders(
     throw new TypeError('a tag prefix holds letters, digits, _ . and - only');
   }
   const cookie = event.request ? readCookie(event.request.headers.get('Cookie'), options.previewCookie ?? PREVIEW_COOKIE) : undefined;
-  if (cookie !== undefined) {
-    headers.set('Cache-Control', 'private, no-store');
-    headers.delete(name);
+  if (cookie !== undefined || headers.get('Set-Cookie') !== null) {
+    // a preview, or an answer for one visitor: nothing shared may keep it
+    makeResponsePrivate(headers);
+    return {};
+  }
+  if (overflowed.has(headers)) {
     return {};
   }
   const control = headers.get('Cache-Control') ?? '';
-  if (overflowed.has(headers) || /\b(private|no-store)\b/i.test(control)) {
-    // a response kept out of shared caches (or untagged after an overflow) has nothing to purge there
+  if (/(^|[\s,])(private|no-store)([\s,=]|$)/i.test(control)) {
+    // a response kept out of shared caches has nothing to purge there, and no CDN may keep it on its own
+    dropSharedCacheHeaders(headers);
+    return {};
+  }
+  const status = event.response.status;
+  if (status !== undefined && (status < 200 || status > 299)) {
+    // an error page or a redirect is not tagged: a purge must never keep it alive
     return {};
   }
   const before = (headers.get(name) ?? '').split(/[\s,]+/).filter(Boolean);
@@ -256,7 +290,7 @@ export function withCacheTagHeaders(
       throw error;
     }
     overflowed.add(headers);
-    headers.delete(name);
+    dropSharedCacheHeaders(headers);
     headers.set('Cache-Control', options.overflowCacheControl ?? 'no-store');
     return {};
   }

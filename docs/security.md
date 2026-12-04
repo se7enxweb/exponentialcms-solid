@@ -24,7 +24,7 @@ const html = richTextHtml('<section><paragraph>Hi</paragraph></section>', {
 | HTML injection through rich text | `richTextHtml()` escapes every text and attribute and drops unsafe link schemes |
 | `javascript:` / `data:` image addresses | `imageProps()` returns `null` for unsafe URLs |
 | forged or replayed webhooks | HMAC-SHA-256 over the raw body, 300 s timestamp window, duplicate deliveries dropped |
-| oversized webhook bodies | the client's body limit (current client): 413 |
+| oversized webhook bodies | the client's body limit: 413 |
 | open redirects from preview routes | paths of this site only |
 | preview tokens readable by scripts | `HttpOnly`, `SameSite=Lax`, `Secure` on https |
 | drafts in a CDN | a request with the preview cookie is made `private, no-store` and untagged |

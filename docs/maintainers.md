@@ -65,11 +65,7 @@ pack --dry-run. `live.yml` runs a daily smoke test against a live Exponential 6 
 
 ## Known limits worth fixing
 
-- `withCacheTagHeaders()` tags responses with `Set-Cookie` and non-2xx responses, and on previews removes only its
-  own tag header (other CDN cache headers stay, no `Vary: Cookie`). The client's `applyCacheTags()`/`makePrivate()`
-  do it fully; switching to them is a behavior change for a minor release with a changelog note.
 - `createExponentialQuery()` cannot use persisted queries.
-- The dev dependencies pin client 95b848d and richtext d40fa8c; bump them to current commits.
 
 ## Release checklist
 

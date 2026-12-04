@@ -4,10 +4,10 @@ import { withCacheTagHeaders, type CacheTagHeaderOptions, type HeadersLike, type
 import { show } from '../_mock/site.js';
 
 // what getRequestEvent() gives a server function in SolidStart
-function event(cookie?: string): RequestEventLike & { response: { headers: Headers } } {
+function event(cookie?: string, status?: number): RequestEventLike & { response: { headers: Headers } } {
   return {
     request: { headers: new Headers(cookie ? { Cookie: cookie } : {}) },
-    response: { headers: new Headers({ 'Cache-Control': 'public, s-maxage=300' }) },
+    response: { headers: new Headers({ 'Cache-Control': 'public, s-maxage=300', 'CDN-Cache-Control': 'max-age=600' }), status },
   };
 }
 
@@ -25,16 +25,30 @@ withCacheTagHeaders(prefixed, ['c58'], 'fastly', options);
 assert.equal(prefixed.response.headers.get('Surrogate-Key'), 'blog_c58');
 assert.throws(() => withCacheTagHeaders(event(), ['c1'], 'fastly', { prefix: 'bad prefix' }), TypeError);
 
-// 3. a request with the preview cookie: private, no tags
+// 3. a request with the preview cookie: private, no CDN cache or tag header, Vary: Cookie
 const draft = event('exp_preview=exp1.abc');
 withCacheTagHeaders(draft, ['c58'], 'cloudflare');
 assert.equal(draft.response.headers.get('Cache-Control'), 'private, no-store');
 assert.equal(draft.response.headers.get('Cache-Tag'), null);
+assert.equal(draft.response.headers.get('CDN-Cache-Control'), null);
+assert.equal(draft.response.headers.get('Vary'), 'Cookie');
 
-// 4. a response that is already private is left untagged
+// 4. a response that is already private is left untagged, and no CDN keeps it on its own
 const account = event();
 account.response.headers.set('Cache-Control', 'private, max-age=0');
 assert.deepEqual(withCacheTagHeaders(account, ['c58'], 'cloudflare'), {});
+assert.equal(account.response.headers.get('CDN-Cache-Control'), null);
+
+// 4b. a response that sets a cookie is made private, like a preview
+const signIn = event();
+signIn.response.headers.set('Set-Cookie', 'session=1; HttpOnly');
+assert.deepEqual(withCacheTagHeaders(signIn, ['c58'], 'cloudflare'), {});
+assert.equal(signIn.response.headers.get('Cache-Control'), 'private, no-store');
+
+// 4c. an error page or a redirect is never tagged
+const missing = event(undefined, 404);
+assert.deepEqual(withCacheTagHeaders(missing, ['c58'], 'cloudflare'), {});
+assert.equal(missing.response.headers.get('Cache-Tag'), null);
 
 // 5. too many tags for one header: no tag header, overflowCacheControl, remembered for the request
 const huge = event();

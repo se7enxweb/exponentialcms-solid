@@ -69,7 +69,7 @@ Returns `{ fetch(variables), isLatest(result), abort() }`.
 | `onEvent` | `(event, info) => void \| Promise<void>` | none | After `invalidate` |
 | `toleranceSeconds` | `number` | `300` | Replay window |
 | `rememberDeliveries` | `number` | `1000` | Delivery ids remembered per server process |
-| `maxBodyBytes` | `number` | `1048576` | Largest body (current client) |
+| `maxBodyBytes` | `number` | `1048576` | Largest body |
 
 ```ts
 import { exponentialWebhookRoute } from '@exponentialcms/solid';

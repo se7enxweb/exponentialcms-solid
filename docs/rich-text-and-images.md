@@ -80,7 +80,7 @@ Ask for the aliases you use: `image { alt variations(aliases: ["i480", "i1200"])
 | `src` | the named alias, only if its URL is safe |
 | `srcset` | the other `srcSetAliases` with a safe URL and a width |
 | `sizes` | `options.sizes`, only with a `srcset` |
-| `width`, `height` | the alias's size (a current client writes only positive integers) |
+| `width`, `height` | the alias's size, only when it is a positive integer |
 | `alt` | the image's alt, else `options.alt`, else `''` |
 | `loading` | `options.loading`, default `lazy` |
 | `decoding` | `async` |

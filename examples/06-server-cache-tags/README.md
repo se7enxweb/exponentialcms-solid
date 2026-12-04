@@ -25,6 +25,8 @@ export const loadPage = query(async (alias: string) => {
 | Situation | Result |
 |---|---|
 | normal response | tags joined into the CDN's header |
-| request with the preview cookie | `Cache-Control: private, no-store`, no tag header |
-| `Cache-Control` already `private` or `no-store` | untouched, `{}` returned |
+| request with the preview cookie | `Cache-Control: private, no-store`, no CDN cache or tag header, `Vary: Cookie` |
+| response sets a cookie | made private, as a preview |
+| `Cache-Control` already `private` or `no-store` | no CDN cache or tag header, `{}` returned |
+| `event.response.status` not 2xx | untouched, `{}` returned |
 | more than one header of tags | tag header removed, `overflowCacheControl` (default `no-store`) set, for the rest of the request |

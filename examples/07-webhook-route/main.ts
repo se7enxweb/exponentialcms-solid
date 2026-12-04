@@ -32,7 +32,7 @@ async function delivery(deliveryId: string, secret = 's3cret'): Promise<APIEvent
 const first = await POST(await delivery('d1'));
 show(first.status, purged[0]);
 assert.equal(first.status, 204);
-assert.deepEqual(purged[0], ['blog_c312', 'blog_l868', 'blog_pl556', 'blog_l556']);
+assert.deepEqual(purged[0], ['blog_c312', 'blog_l868', 'blog_pl556', 'blog_l556', 'blog_p556', 'blog_dq']);
 
 assert.equal((await POST(await delivery('d1'))).status, 200, 'a repeated delivery');
 assert.equal((await POST(await delivery('d2', 'wrong'))).status, 401, 'a bad signature');

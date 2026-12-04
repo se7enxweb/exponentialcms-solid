@@ -118,7 +118,7 @@ test('the webhook route checks the signature over the raw body and purges the ta
   const post = exponentialWebhookRoute({ secret: 's', invalidate: (tags) => void dropped.push(tags) });
   const body = JSON.stringify({ data: { contentEvent: { id: '1', time: 't', event: 'publish', objectId: 12, nodeIds: [14], parentNodeIds: [2] } }, extensions: {} });
   assert.equal((await post({ request: await signed(body) })).status, 204);
-  assert.deepEqual(dropped, [['c12', 'l14', 'pl2', 'l2']]);
+  assert.deepEqual(dropped, [['c12', 'l14', 'pl2', 'l2', 'p2', 'dq']]);
   assert.equal((await post({ request: await signed(body) })).status, 200, 'a repeated delivery is dropped');
   assert.equal((await post({ request: await signed(body, 'wrong') })).status, 401, 'a forged event is refused');
   assert.equal((await post({ request: new Request('https://x/api/revalidate') })).status, 405);
@@ -248,4 +248,50 @@ test('cacheTags is emptied after a failure and while the query is held back', as
   setVars(false);
   assert.equal(calls[3]?.signal?.aborted, true, 'holding back aborts the request on its way');
   assert.deepEqual(q.cacheTags(), [], 'no tags while held back');
+});
+
+test('withCacheTagHeaders never tags a response that sets a cookie, and makes it private', () => {
+  const response = { headers: new Headers({ 'Cache-Control': 'public, s-maxage=300', 'CDN-Cache-Control': 'max-age=600', 'Set-Cookie': 'session=1' }) };
+  assert.deepEqual(withCacheTagHeaders({ response }, ['c1'], 'cloudflare'), {});
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  assert.equal(response.headers.get('Cache-Tag'), null);
+  assert.equal(response.headers.get('CDN-Cache-Control'), null);
+  assert.equal(response.headers.get('Vary'), 'Cookie');
+});
+
+test('withCacheTagHeaders leaves a response that is not 2xx untagged', () => {
+  for (const status of [301, 404, 500]) {
+    const response = { status, headers: new Headers({ 'Cache-Control': 'public, s-maxage=300' }) };
+    assert.deepEqual(withCacheTagHeaders({ response }, ['c1'], 'cloudflare'), {}, `status ${status}`);
+    assert.equal(response.headers.get('Cache-Tag'), null);
+  }
+  const ok = { status: 200, headers: new Headers() };
+  assert.deepEqual(withCacheTagHeaders({ response: ok }, ['c1'], 'cloudflare'), { 'Cache-Tag': 'c1' });
+});
+
+test('a preview response loses every CDN cache and tag header and varies by cookie', () => {
+  const request = new Request('https://x/', { headers: { Cookie: 'exp_preview=good.token' } });
+  const response = {
+    headers: new Headers({
+      'Cache-Control': 'public, s-maxage=300',
+      'CDN-Cache-Control': 'max-age=600',
+      'Surrogate-Control': 'max-age=600',
+      'Surrogate-Key': 'c1',
+      'Cache-Tag': 'c1',
+      Vary: 'Accept-Encoding',
+    }),
+  };
+  assert.deepEqual(withCacheTagHeaders({ request, response }, ['c2'], 'cloudflare'), {});
+  assert.equal(response.headers.get('Cache-Control'), 'private, no-store');
+  for (const name of ['CDN-Cache-Control', 'Surrogate-Control', 'Surrogate-Key', 'Cache-Tag']) {
+    assert.equal(response.headers.get(name), null, name);
+  }
+  assert.equal(response.headers.get('Vary'), 'Accept-Encoding, Cookie');
+});
+
+test('a private response keeps no CDN cache header either', () => {
+  const response = { headers: new Headers({ 'Cache-Control': 'private', 'CDN-Cache-Control': 'max-age=600', 'Cache-Tag': 'c1' }) };
+  assert.deepEqual(withCacheTagHeaders({ response }, ['c2'], 'cloudflare'), {});
+  assert.equal(response.headers.get('CDN-Cache-Control'), null);
+  assert.equal(response.headers.get('Cache-Tag'), null);
 });

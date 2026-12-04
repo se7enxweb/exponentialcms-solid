@@ -2,6 +2,11 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: `withCacheTagHeaders()` never makes a response more public than it is: a response that sets a cookie is
+  made private like a preview, a response whose `event.response.status` is not 2xx is not tagged, and a preview or
+  private response loses every CDN cache header (`CDN-Cache-Control`, `Surrogate-Control` ...) and gets
+  `Vary: Cookie`.
+- Updated: The tests and examples run against the current client and rich text packages.
 - Updated: documentation: a guide per topic (getting started, installation, configuration, authentication, errors,
   caching, SSR/streaming/edge, languages, testing, security, performance, troubleshooting, FAQ, upgrading, maintainers,
   glossary), deep dives on queries, server functions, routes, rich text and images, an API reference generated from

@@ -342,10 +342,14 @@ const data = token
 *function*, from `src/start.ts`
 
 Tags the response of a server function or a page with the purge tags of the answers it shows, in the header of
-your CDN; called several times in one request, it joins the tags and returns the header written. A request with
-the preview cookie gets `Cache-Control: private, no-store` and no tag header. A response that is already
-`private` or `no-store` is left untagged. Tags that do not fit one header drop the tag header and set
-`overflowCacheControl` (default `no-store`) for the rest of the request.
+your CDN; called several times in one request, it joins the tags and returns the header written. It never makes a
+response more public than it is:
+- a request with the preview cookie, or a response that sets a cookie, is made private: `Cache-Control: private,
+  no-store`, no CDN cache header (`CDN-Cache-Control`, `Surrogate-Control` ...), no tag header, `Vary: Cookie`;
+- a response that is already `private` or `no-store` loses every tag and CDN cache header;
+- a response whose status is not 2xx (`event.response.status`) is left as it is, untagged;
+- tags that do not fit one header drop the tag header and every CDN cache header and set
+  `overflowCacheControl` (default `no-store`) for the rest of the request.
 
 ```ts declaration
 function withCacheTagHeaders(
@@ -479,6 +483,7 @@ interface RequestEventLike {
     };
     response: {
         headers: HeadersLike;
+        status?: number | undefined;
     };
 }
 ```
@@ -486,7 +491,7 @@ interface RequestEventLike {
 | Member | Type | Default | Description |
 |---|---|---|---|
 | `request?` | `{ headers: Headers }` |  |  |
-| `response` | `{ headers: HeadersLike }` |  |  |
+| `response` | `{ headers: HeadersLike; status?: number \| undefined }` |  | The response stub of the event: its headers, and its status when the page or function set one. |
 
 **Example**
 

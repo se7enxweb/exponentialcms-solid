@@ -41,7 +41,7 @@ Every answer names what it shows in `X-Exponential-Cache-Tags`; `ClientResult.ca
 | `l<node>`, `pl<parent>`, `p<node>` | the location, its parent (and lists below it), every node of the path |
 | `dq` | a search |
 
-A webhook event becomes `c<objectId>`, `l<nodeId>`, `pl<parent>`, `l<parent>`; `clear` becomes `ez-all`.
+A webhook event becomes `c<objectId>`, `l<nodeId>`, `pl<parent>`, `l<parent>`, `p<parent>` and `dq`; `clear` becomes `ez-all`.
 
 ## The three places a cache can be
 
@@ -81,10 +81,10 @@ On serverless presets each instance has its own memory: use a shared store (KV, 
 
 ## Rules
 
-- Set `Cache-Control` before `withCacheTagHeaders()`; it leaves private responses alone.
-- Previews are made private automatically when the request has the preview cookie.
-- Do not tag error pages or responses that set cookies (the helper cannot tell; see
-  [server-functions.md](server-functions.md#limits-compared-with-the-clients-applycachetags)).
+- Set `Cache-Control` and the status before `withCacheTagHeaders()`: it never tags a private response, one that sets
+  a cookie, or one whose status is not 2xx, and strips every CDN cache header from a private one.
+- Previews are made private automatically (no CDN cache or tag header, `Vary: Cookie`) when the request has the
+  preview cookie.
 - Prefix tags per site in a shared CDN zone, with the same prefix in the webhook route (`tagPrefix`).
 - Always keep a fallback lifetime (`s-maxage`): a missed webhook must not mean stale forever.
 - Pages built from a search are tagged `dq`; purge `dq` on every event, or keep their lifetime short.
