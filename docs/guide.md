@@ -1,12 +1,26 @@
 # Guide: Exponential with SolidJS and SolidStart
 
+**What this is.** A one-page tour of everything `@exponentialcms/solid` does: setup, queries, server functions and
+cache tags, revalidation, previews, rich text and images. **When to use it.** For an overview; each section links to
+its deep dive ([queries.md](queries.md), [server-functions.md](server-functions.md), [routes.md](routes.md),
+[rich-text-and-images.md](rich-text-and-images.md)).
+
+Quick example:
+
+```ts
+import { createRoot } from 'solid-js';
+import { createExponentialQuery } from '@exponentialcms/solid';
+
+createRoot(() => createExponentialQuery<{ siteaccess: { name: string } }>(client, '{ siteaccess { name } }'));
+```
+
 ## Setup
 
 One client per site and siteaccess, in a module of its own:
 
 ```ts
 import { createClient } from '@exponentialcms/client';
-export const client = createClient({ url: import.meta.env.VITE_EXPONENTIAL_URL, siteaccess: 'site' });
+export const client = createClient({ url: import.meta.env['VITE_EXPONENTIAL_URL'] ?? 'https://www.example.com', siteaccess: 'site' });
 ```
 
 Code that runs in the browser uses an anonymous client (the default). A client with an API key belongs in server
@@ -15,6 +29,9 @@ code only (`'use server'` functions, API routes).
 ## Queries as resources
 
 ```ts
+import { createExponentialQuery } from '@exponentialcms/solid';
+
+declare const params: { path?: string }; // useParams() of @solidjs/router
 const page = createExponentialQuery<{ node: { name: string } | null }>(
   client,
   'query ($alias: String) { node(urlAlias: $alias) { name } }',
@@ -69,6 +86,8 @@ a response that is already private is never tagged.
 
 ```ts
 // src/routes/api/revalidate.ts
+import { exponentialWebhookRoute } from '@exponentialcms/solid';
+
 export const POST = exponentialWebhookRoute({
   secret: process.env.EXPONENTIAL_WEBHOOK_SECRET!,
   invalidate: async (tags) => { await cdn.purgeTags(tags); },
@@ -84,8 +103,13 @@ body is read raw, as the signature needs it.
 
 ```ts
 // src/routes/api/preview.ts
+import { exponentialPreviewRoute } from '@exponentialcms/solid';
 export const GET = exponentialPreviewRoute({ client });
+```
+
+```ts
 // src/routes/api/preview/exit.ts
+import { exponentialPreviewExitRoute } from '@exponentialcms/solid';
 export const GET = exponentialPreviewExitRoute();
 ```
 
@@ -94,17 +118,33 @@ An editor opens `/api/preview?token=<token>&to=/news/a` (the token comes from th
 path. In a server function:
 
 ```ts
+import { getRequestEvent } from 'solid-js/web';
+import { previewTokenOf } from '@exponentialcms/solid';
+
+declare const alias: string;
 const token = previewTokenOf(getRequestEvent()!);
 const data = token
-  ? await client.request('query ($token: String!) { preview(token: $token) { name } }', { token })
+  ? await client.request('query ($token: String!) { node: preview(token: $token) { name } }', { token })
   : await client.request(PAGE, { alias });
 ```
+
+Aliasing `preview` as `node` keeps one data shape for drafts and published pages.
 
 ## Rich text and images
 
 ```tsx
-<div innerHTML={richTextHtml(node.body.xml, { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined), headingOffset: 1 })} />
-<Show when={imageProps(node.image, 'i1200', { srcSetAliases: ['i480', 'i1200'], sizes: '100vw' })}>{(p) => <img {...p()} />}</Show>
+import { Show } from 'solid-js';
+import { imageProps, richTextHtml } from '@exponentialcms/solid';
+import type { ImageValueLike } from '@exponentialcms/client';
+
+export function Body(props: { node: { body: { xml: string | null }; image: ImageValueLike | null } }) {
+  return (
+    <>
+      <div innerHTML={richTextHtml(props.node.body.xml, { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined), headingOffset: 1 })} />
+      <Show when={imageProps(props.node.image, 'i1200', { srcSetAliases: ['i480', 'i1200'], sizes: '100vw' })}>{(p) => <img {...p()} />}</Show>
+    </>
+  );
+}
 ```
 
 `richTextHtml()` is `toHtml()` of `@exponentialcms/richtext`: every text escaped, links with a safe scheme only. Its

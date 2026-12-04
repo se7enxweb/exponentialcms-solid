@@ -2,6 +2,10 @@
 
 ## 1.0.0 (not released yet)
 
+- Updated: documentation: a guide per topic (getting started, installation, configuration, authentication, errors,
+  caching, SSR/streaming/edge, languages, testing, security, performance, troubleshooting, FAQ, upgrading, maintainers,
+  glossary), deep dives on queries, server functions, routes, rich text and images, an API reference generated from
+  TSDoc, and 9 runnable examples; CI type-checks every code block of the documentation and runs the examples.
 - Added: `createExponentialQuery()`: a query as a Solid resource whose source is the variables, the request before
   aborted, the cache tags of the answer as a signal; `exponentialFetcher()` for the same logic without Solid.
 - Added: `exponentialWebhookRoute()`, `exponentialPreviewRoute()`, `exponentialPreviewExitRoute()` and

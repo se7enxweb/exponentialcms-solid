@@ -91,6 +91,54 @@ spread on `<img>`.
 
 More in [docs/guide.md](docs/guide.md).
 
+## Features
+
+- **Queries as Solid resources** (`createExponentialQuery`): reactive variables, the request before aborted on every
+  change, queries held back while variables are `null`, the cache tags of the latest answer as a signal, SSR and
+  hydration through `createResource`.
+- **A framework-free fetcher** (`exponentialFetcher`) with abort and "latest answer" tracking, for `query()` of
+  `@solidjs/router` or any code.
+- **SolidStart routes**: the webhook route (signature over the raw body, duplicates dropped, cache tags purged) and the
+  preview enter and exit routes (HttpOnly cookie, on-site redirects, `no-store`).
+- **Cache tags for CDNs** from server functions (`withCacheTagHeaders`): Cloudflare, Fastly, Netlify, Akamai; joined
+  per request, previews made private, overflows handled.
+- **Safe rich text and images** without JSX components: `richTextHtml()` for `innerHTML`, `imageProps()` to spread on
+  `<img>`.
+
+## Compatibility
+
+| | Supported | Tested in CI |
+|---|---|---|
+| Node.js | 20, 22, 24 | yes |
+| `solid-js` | 1.8 or later | 1.9 (browser and server builds) |
+| SolidStart | 1.x (structural types; any router that hands a Web `Request`) | no (stand-ins) |
+| Presets: node, Vercel, Netlify, Cloudflare, Deno, Bun | current | no (Web APIs only) |
+| Module formats | ESM and CommonJS, typed | yes |
+| Exponential | 6.0 and later, GraphQL API on | through the client's contract tests |
+
+## Documentation
+
+Start at **[docs/README.md](docs/README.md)**: reading paths for beginners, framework developers, operations and
+maintainers.
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md), [Installation](docs/installation.md), [Configuration](docs/configuration.md) | set up and every option |
+| [Queries](docs/queries.md), [Server functions](docs/server-functions.md), [Routes](docs/routes.md), [Rich text and images](docs/rich-text-and-images.md) | deep dives |
+| [API reference](docs/api-reference.md) | every export, generated from the source |
+| [Caching](docs/caching.md), [SSR, streaming and the edge](docs/rendering-ssr-ssg-edge.md), [Errors](docs/errors-and-retries.md), [Authentication](docs/authentication.md) | guides |
+| [Testing](docs/testing.md), [Security](docs/security.md), [Performance](docs/performance.md), [Languages](docs/i18n.md) | guides |
+| [Troubleshooting](docs/troubleshooting.md), [FAQ](docs/faq.md), [Glossary](docs/glossary.md), [Exponential background](docs/exponential-background.md) | help |
+| [Upgrading](docs/upgrading.md), [Maintainers](docs/maintainers.md) | policy and development |
+| [Examples](examples/README.md) | 9 runnable programs |
+
+## Development
+
+```bash
+npm ci
+npm run lint && npm run typecheck && npm test && npm run build && npm run check:cjs && npm run docs:check && npm run examples
+```
+
 ## License
 
 GNU General Public License v2.0 or (at your option) any later version. Copyright (C) Exponential Foundation and 7x.

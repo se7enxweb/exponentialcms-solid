@@ -18,33 +18,81 @@ import {
   type WebhookReceiverOptions,
 } from '@exponentialcms/client';
 
-/** What the helpers read of SolidStart's APIEvent. */
+/**
+ * What the route helpers read of SolidStart's `APIEvent`: its Web `request`. Structural, so nothing of SolidStart is
+ * imported and any object with a `request` fits (tests, other routers).
+ *
+ * @example
+ * ```ts
+ * import { exponentialPreviewExitRoute, type APIEventLike } from '@exponentialcms/solid';
+ *
+ * const event: APIEventLike = { request: new Request('https://www.example.com/api/preview/exit?to=/news') };
+ * const response = exponentialPreviewExitRoute()(event); // 307 to /news, cookie dropped
+ * ```
+ */
 export interface APIEventLike {
   request: Request;
 }
 
-/** What withCacheTagHeaders() needs of response headers (a Headers fits). */
+/**
+ * What {@link withCacheTagHeaders} needs of response headers: `get`, `set`, `delete`. A Web `Headers` fits, and so
+ * does SolidStart's `event.response.headers`.
+ *
+ * @example
+ * ```ts
+ * import type { HeadersLike } from '@exponentialcms/solid';
+ *
+ * const headers: HeadersLike = new Headers({ 'Cache-Control': 'public, s-maxage=300' });
+ * headers.set('Cache-Tag', 'c58,l60');
+ * ```
+ */
 export interface HeadersLike {
   get(name: string): string | null;
   set(name: string, value: string): void;
   delete(name: string): void;
 }
 
-/** What withCacheTagHeaders() reads of the event of getRequestEvent(). */
+/**
+ * What {@link withCacheTagHeaders} reads of the event of `getRequestEvent()`: the request's headers (for the
+ * preview cookie; optional) and the response's headers (written).
+ *
+ * @example
+ * ```ts
+ * import { withCacheTagHeaders, type RequestEventLike } from '@exponentialcms/solid';
+ *
+ * const event: RequestEventLike = {
+ *   request: { headers: new Headers() },
+ *   response: { headers: new Headers({ 'Cache-Control': 'public, s-maxage=300' }) },
+ * };
+ * withCacheTagHeaders(event, ['c58', 'l60'], 'fastly'); // { 'Surrogate-Key': 'c58 l60' }
+ * ```
+ */
 export interface RequestEventLike {
   request?: { headers: Headers };
   response: { headers: HeadersLike };
 }
 
 /**
- * The POST route of Exponential's webhooks: checks the signature over the raw body, drops a repeated delivery and hands
- * the cache tags of the event to your cache.
+ * The `POST` route of Exponential's webhooks for SolidStart (`src/routes/api/revalidate.ts`): the client's
+ * `createWebhookReceiver()` and `webhookResponse()` around the event's request. It reads the raw body, checks the
+ * signature and the timestamp, drops a repeated delivery and hands the cache tags of the event to `invalidate`.
+ * Answers 204, 200 (duplicate), 400, 401, 405 or 413; a failing `invalidate` throws (500), so the site retries.
  *
- *   // src/routes/api/revalidate.ts
- *   export const POST = exponentialWebhookRoute({
- *     secret: process.env.EXPONENTIAL_WEBHOOK_SECRET!,
- *     invalidate: (tags) => cdn.purgeTags(tags),
- *   });
+ * @param options - The client's `WebhookReceiverOptions` (`secret`, `invalidate`, `tagPrefix`, `onEvent` ...).
+ * @throws TypeError when the secret is empty.
+ *
+ * @example
+ * ```ts
+ * // src/routes/api/revalidate.ts
+ * import { exponentialWebhookRoute } from '@exponentialcms/solid';
+ *
+ * export const POST = exponentialWebhookRoute({
+ *   secret: process.env['EXPONENTIAL_WEBHOOK_SECRET'] ?? 'set-me',
+ *   invalidate: async (tags) => {
+ *     await cdn.purgeTags(tags);
+ *   },
+ * });
+ * ```
  */
 export function exponentialWebhookRoute(options: WebhookReceiverOptions): (event: APIEventLike) => Promise<Response> {
   const receive = createWebhookReceiver(options);
@@ -52,11 +100,19 @@ export function exponentialWebhookRoute(options: WebhookReceiverOptions): (event
 }
 
 /**
- * The GET route of draft previews: /api/preview?token=<preview token>&to=/path. It checks the token with the site,
- * keeps it in an HttpOnly cookie and redirects to a path of this site only; every answer is no-store.
+ * The `GET` route of draft previews for SolidStart (`/api/preview?token=<token>&to=/path`): the client's
+ * `createPreviewHandler()`. It checks the token with the site, keeps it in an HttpOnly, SameSite=Lax cookie and
+ * redirects (307) to a path of this site only; every answer is `no-store`.
  *
- *   // src/routes/api/preview.ts
- *   export const GET = exponentialPreviewRoute({ client });
+ * @param options - The client's `PreviewHandlerOptions` (`client`, `maxAgeSeconds`, `cookieName`, `secure`, `path`).
+ *
+ * @example
+ * ```ts
+ * // src/routes/api/preview.ts
+ * import { exponentialPreviewRoute } from '@exponentialcms/solid';
+ *
+ * export const GET = exponentialPreviewRoute({ client, maxAgeSeconds: 600 });
+ * ```
  */
 export function exponentialPreviewRoute(options: PreviewHandlerOptions): (event: APIEventLike) => Promise<Response> {
   const handle = createPreviewHandler(options);
@@ -64,10 +120,18 @@ export function exponentialPreviewRoute(options: PreviewHandlerOptions): (event:
 }
 
 /**
- * The GET route that ends a preview: drops the cookie and redirects to a path of this site.
+ * The `GET` route that ends a preview (`/api/preview/exit?to=/path`): drops the cookie and redirects (307) to a path
+ * of this site.
  *
- *   // src/routes/api/preview/exit.ts
- *   export const GET = exponentialPreviewExitRoute();
+ * @param options - `cookieName` and `path`, as given to {@link exponentialPreviewRoute}.
+ *
+ * @example
+ * ```ts
+ * // src/routes/api/preview/exit.ts
+ * import { exponentialPreviewExitRoute } from '@exponentialcms/solid';
+ *
+ * export const GET = exponentialPreviewExitRoute();
+ * ```
  */
 export function exponentialPreviewExitRoute(options: { cookieName?: string; path?: string } = {}): (event: APIEventLike) => Response {
   const handle = createPreviewExitHandler(options);
@@ -75,17 +139,37 @@ export function exponentialPreviewExitRoute(options: { cookieName?: string; path
 }
 
 /**
- * The preview token of the request's cookie (well-formed tokens only), or undefined.
+ * The preview token of the request's cookie (well-formed tokens only), or `undefined`. Pass `getRequestEvent()` in a
+ * server function, or the `APIEvent` of a route.
  *
- *   const token = previewTokenOf(getRequestEvent()!);
- *   const data = token
- *     ? await client.request('query ($token: String!) { preview(token: $token) { name } }', { token })
- *     : await client.request(DOCUMENT, vars);
+ * @param event - Anything with `request.headers`.
+ * @param cookieName - Default `exp_preview`.
+ *
+ * @example
+ * ```ts
+ * import { previewTokenOf } from '@exponentialcms/solid';
+ *
+ * const token = previewTokenOf({ request });
+ * const data = token
+ *   ? await client.request('query ($token: String!) { node: preview(token: $token) { name } }', { token })
+ *   : await client.request('query ($alias: String) { node(urlAlias: $alias) { name } }', { alias: 'news' });
+ * ```
  */
 export function previewTokenOf(event: { request: { headers: Headers } }, cookieName = PREVIEW_COOKIE): string | undefined {
   return previewTokenFromRequest(event.request, cookieName);
 }
 
+/**
+ * The options of {@link withCacheTagHeaders}: a tag `prefix`, the `previewCookie` name, and the
+ * `overflowCacheControl` of a response whose tags do not fit one header.
+ *
+ * @example
+ * ```ts
+ * import type { CacheTagHeaderOptions } from '@exponentialcms/solid';
+ *
+ * const options: CacheTagHeaderOptions = { prefix: 'site_', previewCookie: 'exp_preview', overflowCacheControl: 'public, max-age=60' };
+ * ```
+ */
 export interface CacheTagHeaderOptions {
   /** Put in front of every tag (several sites in one CDN zone). */
   prefix?: string;
@@ -114,21 +198,30 @@ const overflowed = new WeakSet<object>();
 
 /**
  * Tags the response of a server function or a page with the purge tags of the answers it shows, in the header of
- * your CDN. Called several times in one request, it joins the tags. A request with the preview cookie gets
- * `Cache-Control: private, no-store` and no tag header, so a shared cache never keeps a draft.
+ * your CDN; called several times in one request, it joins the tags and returns the header written. A request with
+ * the preview cookie gets `Cache-Control: private, no-store` and no tag header. A response that is already
+ * `private` or `no-store` is left untagged. Tags that do not fit one header drop the tag header and set
+ * `overflowCacheControl` (default `no-store`) for the rest of the request.
  *
- * Tags that do not fit into one header of the CDN (CacheTagOverflowError of the client) drop the tag header and set
- * `Cache-Control` to `overflowCacheControl` (default no-store): an untagged page in a CDN could never be purged.
+ * @param event - The event of `getRequestEvent()` (or any {@link RequestEventLike}).
+ * @param tags - The cache tags of one answer (`ClientResult.cacheTags`).
+ * @param cdn - `cloudflare`, `fastly`, `netlify`, `akamai` or `exponential` (default).
+ * @param options - See {@link CacheTagHeaderOptions}.
+ * @throws TypeError for a prefix with characters other than letters, digits, `_ . -`.
  *
- * Order with `private`: a response whose Cache-Control is already private or no-store gets no tags, so set
- * `Cache-Control: private` before calling this. Setting it afterwards leaves the tag header in place; delete it then.
+ * @example
+ * ```ts
+ * import { getRequestEvent } from 'solid-js/web';
+ * import { withCacheTagHeaders } from '@exponentialcms/solid';
  *
- *   const loadPage = query(async (alias: string) => {
- *     'use server';
- *     const result = await client.execute(DOCUMENT, { alias });
- *     withCacheTagHeaders(getRequestEvent()!, result.cacheTags, 'cloudflare');
- *     return result.data;
- *   }, 'page');
+ * async function loadPage(alias: string) {
+ *   'use server';
+ *   const result = await client.execute('query ($alias: String) { node(urlAlias: $alias) { name } }', { alias });
+ *   const event = getRequestEvent();
+ *   if (event) withCacheTagHeaders(event, result.cacheTags, 'cloudflare');
+ *   return result.data;
+ * }
+ * ```
  */
 export function withCacheTagHeaders(
   event: RequestEventLike,

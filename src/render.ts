@@ -7,27 +7,65 @@ import { imageAttributes, type ImageAttributes, type ImageValueLike } from '@exp
 import { parseRichText, toHtml, type RenderOptions, type RichTextDocument } from '@exponentialcms/richtext';
 
 /**
- * The HTML of a rich text (the stored XML or a tree of parseRichText()): every text and attribute escaped, links with a
- * safe scheme only, so it is safe for innerHTML.
+ * The HTML of a rich text (the stored XML of an `ezxmltext` field, or a tree of `parseRichText()`) for Solid's
+ * `innerHTML`: `toHtml()` of `@exponentialcms/richtext`, every text and attribute escaped, links with a safe scheme
+ * only. HTML returned by your own `renderEmbed` or `renderCustom` is inserted as it is. `null` or `undefined` gives
+ * `''`.
  *
- *   <div class="body" innerHTML={richTextHtml(node.body.xml, { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) })} />
+ * @param xmlOrDocument - The stored XML, a parsed document, or nothing.
+ * @param options - The rich text `RenderOptions`: `resolveLink`, `renderEmbed`, `renderCustom`, `headingOffset`.
+ * @throws XmlParseError (from `@exponentialcms/richtext`) for XML that does not parse.
  *
- * HTML returned by your own renderEmbed or renderCustom is inserted as it is: escape what you put in it.
+ * @example
+ * ```ts
+ * import { richTextHtml } from '@exponentialcms/solid';
+ *
+ * const html = richTextHtml(
+ *   '<section><paragraph>Read <link node_id="60">about us</link>.</paragraph></section>',
+ *   { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined), headingOffset: 1 },
+ * );
+ * // '<p>Read <a href="/node/60">about us</a>.</p>'
+ * ```
  */
 export function richTextHtml(xmlOrDocument: string | RichTextDocument | null | undefined, options: RenderOptions = {}): string {
   const document = typeof xmlOrDocument === 'object' && xmlOrDocument !== null ? xmlOrDocument : parseRichText(xmlOrDocument);
   return toHtml(document, options);
 }
 
-/** The props of an <img>: imageAttributes() plus loading and decoding. */
+/**
+ * The props of an `<img>` as {@link imageProps} returns them: the client's `ImageAttributes` (`src`, `alt`, `width`,
+ * `height`, `srcset`, `sizes`) plus `loading` and `decoding: 'async'`.
+ *
+ * @example
+ * ```ts
+ * import { imageProps, type ImageProps } from '@exponentialcms/solid';
+ *
+ * const props: ImageProps | null = imageProps({ alt: 'Harbour', variations: [{ alias: 'small', url: '/a.jpg', width: 300, height: 200 }] }, 'small');
+ * // { src: '/a.jpg', alt: 'Harbour', width: 300, height: 200, loading: 'lazy', decoding: 'async' }
+ * ```
+ */
 export type ImageProps = ImageAttributes & { loading: 'lazy' | 'eager'; decoding: 'async' };
 
 /**
- * The props of an <img> of an image alias (width, height, a srcset of other aliases), or null when the alias was not
- * asked for or its address is not safe.
+ * The props of an `<img>` of an image alias (`width`, `height`, a `srcset` of other aliases), or `null` when the alias
+ * was not asked for or its address is not safe (`javascript:`, `data:`, another host by `//`). Built on the client's
+ * `imageAttributes()`; adds `loading` (default `lazy`) and `decoding: 'async'`.
  *
- *   const props = () => imageProps(node.image, 'i1200', { srcSetAliases: ['i480', 'i1200'], sizes: '100vw' });
- *   <Show when={props()}>{(p) => <img {...p()} />}</Show>
+ * @param image - The `Image` value of the query (`alt`, `variations { alias url width height }`), or nothing.
+ * @param alias - The alias for `src`.
+ * @param options - `srcSetAliases`, `sizes`, `alt` (fallback), `loading`.
+ *
+ * @example
+ * ```ts
+ * import { imageProps } from '@exponentialcms/solid';
+ *
+ * const props = imageProps(
+ *   { alt: 'Harbour', variations: [{ alias: 'i480', url: '/h-480.jpg', width: 480, height: 320 }, { alias: 'i1200', url: '/h-1200.jpg', width: 1200, height: 800 }] },
+ *   'i1200',
+ *   { srcSetAliases: ['i480', 'i1200'], sizes: '100vw', loading: 'eager' },
+ * );
+ * // spread on an img in JSX: <img {...props} />
+ * ```
  */
 export function imageProps(
   image: ImageValueLike | null | undefined,
