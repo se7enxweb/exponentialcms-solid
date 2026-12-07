@@ -1,6 +1,6 @@
 /**
- * Rich text and images for Solid. Solid's JSX needs its own compiler, so this package ships no components: rich text
- * is safe HTML for innerHTML, an image is a props object to spread on <img>.
+ * Rich text and images for Solid as plain values: rich text as safe HTML for innerHTML, an image as a props object to
+ * spread on <img>. The components `RichText` and `ExpImage` (components.ts) render the same without innerHTML.
  */
 
 import { imageAttributes, type ImageAttributes, type ImageValueLike } from '@exponentialcms/client';
