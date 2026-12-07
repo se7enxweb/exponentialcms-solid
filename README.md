@@ -1,19 +1,27 @@
 # @exponentialcms/solid
 
-[![CI](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md) ![npm: not published yet](https://img.shields.io/badge/npm-not%20published%20yet-lightgrey)
+[![CI](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/ci.yml) [![Live integration](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml/badge.svg)](https://github.com/se7enxweb/exponentialcms-solid/actions/workflows/live.yml) [![License: MIT OR LGPL-2.1-or-later OR GPL-2.0-or-later](https://img.shields.io/badge/license-MIT%20OR%20LGPL--2.1--or--later%20OR%20GPL--2.0--or--later-blue)](LICENSING.md)
 
-SolidJS and SolidStart integration for the [Exponential CMS](https://github.com/se7enxweb/exponential): a query
-resource that aborts stale requests and exposes the cache tags of its answer, the webhook and preview routes of
-SolidStart, cache-tag headers for server functions, and safe rich text and image helpers. TypeScript, ESM and
-CommonJS, Node 20+, no runtime dependencies.
+SolidJS and SolidStart integration for the [Exponential CMS](https://github.com/se7enxweb/exponential), for Solid
+developers who build a site on its GraphQL API: a query resource that aborts stale requests and exposes the cache tags
+of its answer, the webhook and preview routes of SolidStart, cache-tag headers for server functions, and the
+`RichText` and `ExpImage` components. TypeScript, ESM and CommonJS, Node 20+, no runtime dependencies.
 
-> Status: 1.0.0, not published yet. Peers: `solid-js` 1.8 or later, `@exponentialcms/client`, `@exponentialcms/richtext`.
+## Install
 
-> New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md) runs Exponential 6 in a container and puts a typed query on a page.
-
-```sh
-npm install @exponentialcms/client @exponentialcms/richtext @exponentialcms/solid
+```bash
+npm i @exponentialcms/solid @exponentialcms/client @exponentialcms/richtext solid-js
 ```
+
+> Not on npm yet: until the first release, install from GitHub instead:
+> `npm i github:se7enxweb/exponentialcms-solid github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-richtext solid-js`.
+
+Peer dependencies: `solid-js` ^1.8.0, `@exponentialcms/client` ^1.0.0, `@exponentialcms/richtext` ^1.0.0. SolidStart
+1.x for the routes (not a dependency: the types are structural). Exponential 6.0 or later with the GraphQL API
+switched on. More: [docs/installation.md](docs/installation.md).
+
+New here? The [5-minute Hello World](https://github.com/se7enxweb/create-exponentialcms/blob/main/docs/getting-started.md)
+runs Exponential 6 in a container and puts a typed query on a page.
 
 ## Quick start
 
@@ -25,7 +33,7 @@ export const client = createClient({ url: 'https://www.example.com', siteaccess:
 // src/routes/[...path].tsx
 import { useParams } from '@solidjs/router';
 import { Show } from 'solid-js';
-import { createExponentialQuery, imageProps, richTextHtml } from '@exponentialcms/solid';
+import { createExponentialQuery, ExpImage, RichText } from '@exponentialcms/solid';
 import { client } from '~/lib/exponential';
 
 const PAGE = 'query ($alias: String) { node(urlAlias: $alias) { name body { xml } image { alt variations(aliases: ["i480", "i1200"]) { alias url width height } } } }';
@@ -38,8 +46,8 @@ export default function Page() {
       {(node) => (
         <article>
           <h1>{node().name}</h1>
-          <Show when={imageProps(node().image, 'i1200', { srcSetAliases: ['i480', 'i1200'], sizes: '100vw' })}>{(p) => <img {...p()} />}</Show>
-          <div innerHTML={richTextHtml(node().body.xml, { resolveLink: (l) => (l.nodeId ? `/node/${l.nodeId}` : undefined) })} />
+          <ExpImage image={node().image} alias="i1200" srcSetAliases={['i480', 'i1200']} sizes="100vw" />
+          <RichText xml={node().body.xml} headingOffset={1} resolveLink={(l) => (l.nodeId ? `/node/${l.nodeId}` : undefined)} />
         </article>
       )}
     </Show>
@@ -57,41 +65,12 @@ import { exponentialPreviewRoute } from '@exponentialcms/solid';
 export const GET = exponentialPreviewRoute({ client });
 ```
 
-## API
+### Components without a compiler of their own
 
-| Export | What it does |
-|---|---|
-| `createExponentialQuery(client, document, variables?, options?)` | `{ data, cacheTags, refetch }`: a `createResource` whose source is the variables (a value or an accessor; `false`/`null` waits); the request before is aborted |
-| `exponentialFetcher(client, document)` | the framework-free part: `fetch()` aborts the one before, `isLatest()`, `abort()` |
-| `exponentialWebhookRoute(options)` | a SolidStart `POST` route of Exponential's webhooks (signature over the raw body, duplicates dropped) |
-| `exponentialPreviewRoute({ client })` | a `GET` route that checks a preview token, keeps it in an HttpOnly cookie and redirects on this site only |
-| `exponentialPreviewExitRoute()` | a `GET` route that ends the preview |
-| `previewTokenOf(event)` | the preview token of the request's cookie, or undefined |
-| `withCacheTagHeaders(event, tags, cdn?, options?)` | writes or joins the CDN tag header (`cloudflare`, `fastly`, `netlify`, `akamai`, `exponential`) on `getRequestEvent()`'s response; a preview request is made `private, no-store` instead, and tags too long for one header give no tag header and `no-store` (option `overflowCacheControl`) |
-| `richTextHtml(xmlOrDocument, options?)` | safe HTML of a rich text for `innerHTML` |
-| `imageProps(image, alias, options?)` | the props of an `<img>` of one image alias, or null |
-
-The SolidStart types are structural (`{ request: Request }`, `{ response: { headers } }`): nothing of SolidStart is
-imported.
-
-## Why no JSX components
-
-Solid's JSX is compiled by Solid's own compiler, and a library that ships JSX ties its users to one build setup. This
-package ships functions instead: `richTextHtml()` gives a string for `innerHTML`, and `imageProps()` gives props to
-spread on `<img>`.
-
-## Security
-
-- `richTextHtml()` escapes every text and attribute and keeps links with a safe scheme only, so its output is safe for
-  `innerHTML`. HTML of your own `renderEmbed` or `renderCustom` is inserted as it is: escape what you put in it.
-- `imageProps()` returns null for a `javascript:` or `data:` address.
-- The webhook route reads the raw body and checks the HMAC before anything is purged.
-- The preview route sets an HttpOnly, SameSite=Lax cookie, answers `no-store` and redirects to paths of this site
-  only. A request with the preview cookie is never tagged for a CDN: `withCacheTagHeaders()` makes it
-  `private, no-store`.
-- Values travel as GraphQL variables. In the browser, use an anonymous client: an API key in a bundle is public.
-
-More in [docs/guide.md](docs/guide.md).
+`RichText` and `ExpImage` are written with `createComponent` and `Dynamic` of `solid-js/web` instead of JSX, so the
+package needs no Solid compiler in your build and runs in the browser and in server rendering alike. They are the
+Solid form of the `RichText` and `ExpImage` of `@exponentialcms/react`. Use them as JSX in your app, or without JSX:
+`createComponent(RichText, { xml })`. `richTextHtml()` and `imageProps()` stay for code that wants plain values.
 
 ## Features
 
@@ -104,19 +83,98 @@ More in [docs/guide.md](docs/guide.md).
   preview enter and exit routes (HttpOnly cookie, on-site redirects, `no-store`).
 - **Cache tags for CDNs** from server functions (`withCacheTagHeaders`): Cloudflare, Fastly, Netlify, Akamai; joined
   per request, previews made private, overflows handled.
-- **Safe rich text and images** without JSX components: `richTextHtml()` for `innerHTML`, `imageProps()` to spread on
-  `<img>`.
+- **Rich text and image components**: `RichText` renders rich text as Solid elements (no `innerHTML`; links checked,
+  your components for links, embeds and custom tags), `ExpImage` an image alias with width, height, srcset and lazy
+  loading. Plain-value helpers too: `richTextHtml()` for `innerHTML`, `imageProps()` to spread on `<img>`.
 
-## Compatibility
+## API reference
 
-| | Supported | Tested in CI |
+Every export with its signature and an example: [docs/api-reference.md](docs/api-reference.md) (generated from the
+TSDoc of the source by `npm run docs:api`).
+
+| Export | What it does |
+|---|---|
+| `createExponentialQuery(client, document, variables?, options?)` | `{ data, cacheTags, refetch }`: a `createResource` whose source is the variables (a value or an accessor; `false`/`null` waits); the request before is aborted |
+| `exponentialFetcher(client, document)` | the framework-free part: `fetch()` aborts the one before, `isLatest()`, `abort()` |
+| `exponentialWebhookRoute(options)` | a SolidStart `POST` route of Exponential's webhooks (signature over the raw body, duplicates dropped) |
+| `exponentialPreviewRoute({ client })` | a `GET` route that checks a preview token, keeps it in an HttpOnly cookie and redirects on this site only |
+| `exponentialPreviewExitRoute()` | a `GET` route that ends the preview |
+| `previewTokenOf(event)` | the preview token of the request's cookie, or undefined |
+| `withCacheTagHeaders(event, tags, cdn?, options?)` | writes or joins the CDN tag header (`cloudflare`, `fastly`, `netlify`, `akamai`, `exponential`) on `getRequestEvent()`'s response; a preview request is made `private, no-store` instead, and tags too long for one header give no tag header and `no-store` (option `overflowCacheControl`) |
+| `RichText` (`RichTextProps`, `RichTextComponents`) | a component: rich text as Solid elements, no HTML string; your link, embed and custom-tag components |
+| `ExpImage` (`ExpImageProps`) | a component: an `<img>` of one image alias with width, height, srcset, sizes, lazy loading |
+| `richTextHtml(xmlOrDocument, options?)` | safe HTML of a rich text for `innerHTML` |
+| `imageProps(image, alias, options?)` | the props of an `<img>` of one image alias, or null |
+
+The SolidStart types are structural (`{ request: Request }`, `{ response: { headers } }`): nothing of SolidStart is
+imported.
+
+## Configuration
+
+The main options; every option with its full description: [docs/configuration.md](docs/configuration.md).
+
+| Function / component | Option | Type | Default |
+|---|---|---|---|
+| `createExponentialQuery` | `variables` | a value or an accessor; `false` / `null` waits | none |
+| `exponentialWebhookRoute` | `secret`, `invalidate` | `string`, `(tags, event) => void \| Promise<void>` | (required) |
+| `exponentialPreviewRoute` | `client` | `Pick<ExponentialClient, 'request'>` | (required) |
+| `withCacheTagHeaders` | `cdn` | `'cloudflare' \| 'fastly' \| 'netlify' \| 'akamai' \| 'exponential'` | `exponential` |
+| `withCacheTagHeaders` | `overflowCacheControl` | `string` | `no-store` |
+| `RichText` | `xml` / `document` | `string \| null \| undefined` / `RichTextDocument` | none (renders nothing) |
+| `RichText` | `resolveLink`, `links` | function, `RichTextLink[]` | the stored `href` |
+| `RichText` | `link`, `embed`, `custom` | functions returning `JSX.Element` | `<a>`, nothing, a `data-custom` wrapper |
+| `RichText` | `headingOffset` | `number` | `0` |
+| `ExpImage` | `image`, `alias` | `ImageValueLike \| null \| undefined`, `string` | (required) |
+| `ExpImage` | `srcSetAliases`, `sizes`, `class`, `alt` | `string[]`, `string`, `string`, `string` | `[]`, none, none, `''` |
+| `ExpImage` | `loading` | `'lazy' \| 'eager'` | `'lazy'` |
+
+## Errors
+
+The package defines no error classes of its own. More: [docs/errors-and-retries.md](docs/errors-and-retries.md).
+
+| Error | When | Where |
 |---|---|---|
-| Node.js | 20, 22, 24 | yes |
-| `solid-js` | 1.8 or later | 1.9 (browser and server builds) |
-| SolidStart | 1.x (structural types; any router that hands a Web `Request`) | no (stand-ins) |
-| Presets: node, Vercel, Netlify, Cloudflare, Deno, Bun | current | no (Web APIs only) |
+| client errors (`ExponentialError` subclasses) | a query failed | `page.data.error` (`page.data.state === 'errored'`); thrown by `page.data()` in a reading scope: use an `<ErrorBoundary>` |
+| `ExponentialAbortError` | a newer request replaced the one before | nowhere: an aborted request never updates the resource |
+| `TypeError` | building the webhook route with an empty secret; a `prefix` of `withCacheTagHeaders` with other characters than letters, digits, `_ . -` | when the route is created / when called |
+| `401` / `405` / `413` | the webhook route: a bad signature or stale timestamp, another method, a body over the limit | the HTTP answer |
+| `XmlParseError` (of `@exponentialcms/richtext`) | `RichText` or `richTextHtml()` got XML that does not parse | thrown while rendering: use an `<ErrorBoundary>` |
+
+## Runtime compatibility
+
+| Runtime | Supported | Tested in CI |
+|---|---|---|
+| Node.js 20, 22, 24 | yes | yes |
+| `solid-js` 1.8 or later | yes | yes with 1.9: the browser build (components rendered into a linkedom document) and the server build (`renderToString`) |
+| SolidStart 1.x | yes (structural types; any router that hands a Web `Request`) | not tested in CI: stand-ins of its events |
+| Presets: node, Vercel, Netlify, Cloudflare, Deno, Bun | current | not tested in CI: Web APIs only |
 | Module formats | ESM and CommonJS, typed | yes |
 | Exponential | 6.0 and later, GraphQL API on | through the client's contract tests |
+
+## Security
+
+- **API keys stay on the server**: in the browser, use an anonymous client (an API key in a bundle is public); keep
+  keys and the webhook secret in server functions and API routes.
+- `RichText` builds Solid elements: every text is a text node, link addresses pass `safeHref` (unsafe ones become
+  text), `target="_blank"` links get `rel="noopener noreferrer"`; `ExpImage` refuses `javascript:` and `data:`
+  addresses and writes sizes only as positive integers.
+- `richTextHtml()` escapes every text and attribute and keeps links with a safe scheme only, so its output is safe for
+  `innerHTML`. HTML of your own `renderEmbed` or `renderCustom` is inserted as it is: escape what you put in it.
+- `imageProps()` returns null for a `javascript:` or `data:` address.
+- The webhook route reads the raw body and checks the HMAC before anything is purged.
+- The preview route sets an HttpOnly, SameSite=Lax cookie, answers `no-store` and redirects to paths of this site
+  only. A request with the preview cookie is never tagged for a CDN: `withCacheTagHeaders()` makes it
+  `private, no-store`.
+- Values travel as GraphQL variables. In the browser, use an anonymous client: an API key in a bundle is public.
+
+More in [docs/security.md](docs/security.md) and [docs/guide.md](docs/guide.md).
+
+## Related packages
+
+- [@exponentialcms/client](https://github.com/se7enxweb/exponentialcms-client): the GraphQL client, cache tags, webhooks, previews.
+- [@exponentialcms/richtext](https://github.com/se7enxweb/exponentialcms-richtext): the rich text parser and HTML renderer.
+- [@exponentialcms/query](https://github.com/se7enxweb/exponentialcms-query): a query cache shared by components.
+- [@exponentialcms/react](https://github.com/se7enxweb/exponentialcms-react): the same components for React.
 
 ## Documentation
 
@@ -134,7 +192,12 @@ maintainers.
 | [Upgrading](docs/upgrading.md), [Maintainers](docs/maintainers.md) | policy and development |
 | [Examples](examples/README.md) | 9 runnable programs |
 
-## Development
+Exponential itself: [doc.exponential.earth](https://doc.exponential.earth/) and
+[github.com/se7enxweb/exponential](https://github.com/se7enxweb/exponential).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The checks CI runs:
 
 ```bash
 npm ci
