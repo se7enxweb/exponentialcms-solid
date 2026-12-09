@@ -13,9 +13,6 @@ of its answer, the webhook and preview routes of SolidStart, cache-tag headers f
 npm i @exponentialcms/solid @exponentialcms/client @exponentialcms/richtext solid-js
 ```
 
-> Not on npm yet: until the first release, install from GitHub instead:
-> `npm i github:se7enxweb/exponentialcms-solid github:se7enxweb/exponentialcms-client github:se7enxweb/exponentialcms-richtext solid-js`.
-
 Peer dependencies: `solid-js` ^1.8.0, `@exponentialcms/client` ^1.0.0, `@exponentialcms/richtext` ^1.0.0. SolidStart
 1.x for the routes (not a dependency: the types are structural). Exponential 6.0 or later with the GraphQL API
 switched on. More: [docs/installation.md](docs/installation.md).
