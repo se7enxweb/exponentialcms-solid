@@ -1,6 +1,6 @@
 {
   "name": "@exponentialcms/solid",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "SolidJS and SolidStart integration for the Exponential CMS: a query resource that aborts stale requests and exposes cache tags, webhook and preview routes, cache-tag headers for server functions, and safe rich text and image helpers.",
   "keywords": [
     "exponential",
